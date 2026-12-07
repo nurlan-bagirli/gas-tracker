@@ -75,10 +75,10 @@ function App() {
   const sortedByDate = useMemo(()=>[...payments].sort((a,b)=>new Date(b.paid_at)-new Date(a.paid_at)),[payments])
 
   async function savePayment(e) {
-    e.preventDefault(); setSaving(true)
+    e.preventDefault(); const form = e.currentTarget; setSaving(true)
     const {data:{user}} = await supabase.auth.getUser()
     let receiptPath = null
-    const file = e.currentTarget.elements.receipt.files?.[0]
+    const file = form.elements.receipt.files?.[0]
     if (file) {
       receiptPath = `${user.id}/receipts/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`
       const upload = await supabase.storage.from('gas-tracker-private').upload(receiptPath,file,{upsert:false})
@@ -89,7 +89,7 @@ function App() {
     setSaving(false)
     if(error){setNotice(error.message);return}
     setPayment({paid_at:new Date().toISOString().slice(0,10),amount_azn:'',credited_m3:'',notes:''})
-    e.currentTarget.reset(); setNotice('Ödəniş qeydə alındı.'); setTab('overview'); loadData()
+    form.reset(); setNotice('Ödəniş qeydə alındı.'); setTab('overview'); loadData()
   }
   async function saveReading(e) {
     e.preventDefault();setSaving(true)
