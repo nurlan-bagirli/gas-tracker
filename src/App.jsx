@@ -92,8 +92,16 @@ function App() {
     form.reset(); setNotice('Ödəniş qeydə alındı.'); setTab('overview'); loadData()
   }
   async function saveReading(e) {
-    e.preventDefault();setSaving(true)
-    const payload = {...reading, observed_at:new Date(reading.observed_at+'T12:00:00').toISOString()}
+    e.preventDefault(); const form = e.currentTarget; setSaving(true)
+    const {data:{user}} = await supabase.auth.getUser()
+    let photoPath = null
+    const photo = form.elements.meter_photo.files?.[0]
+    if (photo) {
+      photoPath = `${user.id}/meter/${Date.now()}-${photo.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`
+      const upload = await supabase.storage.from('gas-tracker-private').upload(photoPath,photo,{upsert:false})
+      if (upload.error) { setNotice('Sayğac şəkli yüklənmədi: '+upload.error.message); setSaving(false); return }
+    }
+    const payload = {...reading, observed_at:new Date(reading.observed_at+'T12:00:00').toISOString(), photo_object_path:photoPath}
     for (const key of ['mechanical_total_m3','lcd_value','remaining_credit_m3','negative_credit_m3']) payload[key] = reading[key]===''?null:Number(reading[key])
     const {error}=await supabase.from('gas_meter_readings').insert(payload)
     setSaving(false)
@@ -146,6 +154,7 @@ function App() {
         <label>LCD dəyəri<input type="number" step="0.001" placeholder="Ekrandakı rəqəm" value={reading.lcd_value} onChange={e=>setReading({...reading,lcd_value:e.target.value})}/></label>
         <label>Qalıq kredit (m³)<input type="number" step="0.001" placeholder="Yalnız dəqiq məlumdursa" value={reading.remaining_credit_m3} onChange={e=>setReading({...reading,remaining_credit_m3:e.target.value})}/></label>
         <label>Mənfi kredit (m³)<input type="number" min="0" step="0.001" placeholder="Məs. 87" value={reading.negative_credit_m3} onChange={e=>setReading({...reading,negative_credit_m3:e.target.value})}/></label>
+        <label>Sayğac şəkli<input name="meter_photo" type="file" accept="image/jpeg,image/png,image/webp"/></label>
         <label className="full">Qeyd<textarea rows="3" value={reading.notes} onChange={e=>setReading({...reading,notes:e.target.value})} placeholder="LCD kodunun izahı və ya müşahidə…"/></label>
         <div className="full form-actions"><button className="primary" disabled={saving}>{saving?'Saxlanılır…':'Göstəricini yadda saxla'}</button></div>
       </form></section>}
