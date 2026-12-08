@@ -1,6 +1,6 @@
 {
-  "name":"Gas Tracker","short_name":"Gas Tracker","description":"Şəxsi qaz ödənişləri və sayğac izləmə paneli",
-  "start_url":"/gas-tracker/","scope":"/gas-tracker/","display":"standalone",
+  "name":"HUT","short_name":"HUT","description":"Ev kommunal xidmətlərinin vahid idarəetmə paneli",
+  "start_url":"/hut/","scope":"/hut/","display":"standalone",
   "background_color":"#101a17","theme_color":"#101a17",
-  "icons":[{"src":"/gas-tracker/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "icons":[{"src":"/hut/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
 }
