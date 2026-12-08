@@ -1,4 +1,4 @@
-name: Deploy Gas Tracker
+name: Deploy HUT
 on:
   push:
     branches: [main]
