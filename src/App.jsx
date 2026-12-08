@@ -42,20 +42,23 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [payments, setPayments] = useState([])
   const [readings, setReadings] = useState([])
+  const [tariffs, setTariffs] = useState([])
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState('overview')
+  const [docBusy, setDocBusy] = useState('')
   const [saving, setSaving] = useState(false)
   const [payment, setPayment] = useState({ paid_at: new Date().toISOString().slice(0,10), amount_azn:'', credited_m3:'', notes:'' })
   const [reading, setReading] = useState({ observed_at: new Date().toISOString().slice(0,10), mechanical_total_m3:'', lcd_code:'', lcd_value:'', remaining_credit_m3:'', negative_credit_m3:'', notes:'' })
 
   async function loadData() {
     if (!supabase) return
-    const [p,r] = await Promise.all([
-      supabase.from('gas_payments').select('*').order('paid_at',{ascending:false}).limit(100),
-      supabase.from('gas_meter_readings').select('*').order('observed_at',{ascending:false}).limit(100)
+    const [p,r,t] = await Promise.all([
+      supabase.from('gas_payments').select('*').order('paid_at',{ascending:false}).limit(500),
+      supabase.from('gas_meter_readings').select('*').order('observed_at',{ascending:false}).limit(500),
+      supabase.from('gas_tariff_tiers').select('*').order('effective_from',{ascending:false})
     ])
     if (p.error || r.error) setNotice(p.error?.message || r.error?.message || 'Məlumatlar yüklənmədi.')
-    else { setPayments(p.data || []); setReadings(r.data || []) }
+    else { setPayments(p.data || []); setReadings(r.data || []); setTariffs(t.error ? [] : (t.data || [])) }
   }
   useEffect(() => {
     if (!supabase) { setLoading(false); return }
@@ -109,6 +112,33 @@ function App() {
     setReading({observed_at:new Date().toISOString().slice(0,10),mechanical_total_m3:'',lcd_code:'',lcd_value:'',remaining_credit_m3:'',negative_credit_m3:'',notes:''})
     setNotice('Sayğac göstəricisi qeydə alındı.');setTab('overview');loadData()
   }
+  async function attachReceipt(paymentId, file) {
+    if (!file) return
+    const allowed = ['application/pdf','image/jpeg','image/png','image/webp']
+    if (!allowed.includes(file.type)) { setNotice('Yalnız PDF, JPG, PNG və WEBP faylı qəbul edilir.'); return }
+    if (file.size > 12 * 1024 * 1024) { setNotice('Fayl 12 MB-dan kiçik olmalıdır.'); return }
+    setDocBusy(paymentId)
+    const {data:{user}} = await supabase.auth.getUser()
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,'_')
+    const path = `${user.id}/receipts/${paymentId}-${Date.now()}-${safeName}`
+    const upload = await supabase.storage.from('gas-tracker-private').upload(path,file,{upsert:false})
+    if (upload.error) { setNotice('Qəbz yüklənmədi: '+upload.error.message); setDocBusy(''); return }
+    const update = await supabase.from('gas_payments').update({receipt_object_path:path}).eq('id',paymentId)
+    setDocBusy('')
+    if (update.error) { setNotice('Fayl yükləndi, lakin ödənişə bağlanmadı: '+update.error.message); return }
+    setNotice('Qəbz uğurla yükləndi və ödənişə bağlandı.'); loadData()
+  }
+  function exportCsv() {
+    const rows = [['Tarix','Məbləğ AZN','Yüklənən qaz m3','Provayder','Əməliyyat nömrəsi','Qeyd','Qəbz yolu'], ...sortedByDate.map(p=>[p.paid_at,p.amount_azn,p.credited_m3 ?? '',p.provider ?? '',p.transaction_reference ?? '',p.notes ?? '',p.receipt_object_path ?? ''])]
+    const csv = '\uFEFF' + rows.map(row=>row.map(v=>'"'+String(v ?? '').replace(/"/g,'""')+'"').join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
+    const a = document.createElement('a'); a.href=url; a.download='gas-tracker-odenisler.csv'; a.click(); URL.revokeObjectURL(url)
+  }
+  const monthlyStats = useMemo(()=>{
+    const months=[]; const now=new Date()
+    for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;const label=d.toLocaleDateString('az-AZ',{month:'short'});const items=payments.filter(p=>String(p.paid_at).slice(0,7)===key);months.push({key,label,amount:items.reduce((a,p)=>a+Number(p.amount_azn||0),0),m3:items.reduce((a,p)=>a+Number(p.credited_m3||0),0)})}
+    return months
+  },[payments])
   async function openReceipt(path) {
     const {data,error}=await supabase.storage.from('gas-tracker-private').createSignedUrl(path,60)
     if(error){setNotice(error.message);return}
@@ -121,10 +151,10 @@ function App() {
 
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand"><span className="brand-mark small">♨</span><div><b>Gas Tracker</b><small>EV İDARƏETMƏSİ</small></div></div>
-      <nav><button className={tab==='overview'?'active':''} onClick={()=>setTab('overview')}>▦ <span>Ümumi baxış</span></button><button className={tab==='payment'?'active':''} onClick={()=>setTab('payment')}>＋ <span>Ödəniş əlavə et</span></button><button className={tab==='reading'?'active':''} onClick={()=>setTab('reading')}>⌁ <span>Sayğac göstəricisi</span></button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>◷ <span>Əməliyyat tarixçəsi</span></button></nav>
+      <nav><button className={tab==='overview'?'active':''} onClick={()=>setTab('overview')}>▦ <span>Ümumi baxış</span></button><button className={tab==='payment'?'active':''} onClick={()=>setTab('payment')}>＋ <span>Ödəniş əlavə et</span></button><button className={tab==='reading'?'active':''} onClick={()=>setTab('reading')}>⌁ <span>Sayğac göstəricisi</span></button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>◷ <span>Əməliyyat tarixçəsi</span></button><button className={tab==='analytics'?'active':''} onClick={()=>setTab('analytics')}>▥ <span>Analitika</span></button><button className={tab==='documents'?'active':''} onClick={()=>setTab('documents')}>▤ <span>Sənədlər</span></button></nav>
       <div className="sidebar-bottom"><div className="user-chip"><span className="avatar">{session.user.email?.[0]?.toUpperCase()}</span><span className="user-email">{session.user.email}</span></div><button className="logout" onClick={()=>supabase.auth.signOut()}>Çıxış et ↗</button></div>
     </aside>
-    <main className="main-content"><header className="topbar"><div><p className="eyebrow">ŞƏXSİ QAZ UÇOTU</p><h1>{tab==='overview'?'Ümumi baxış':tab==='payment'?'Ödəniş əlavə et':tab==='reading'?'Sayğac göstəricisi':'Əməliyyat tarixçəsi'}</h1></div><div className="top-date">{new Date().toLocaleDateString('az-AZ',{weekday:'long',day:'numeric',month:'long'})}</div></header>
+    <main className="main-content"><header className="topbar"><div><p className="eyebrow">ŞƏXSİ QAZ UÇOTU</p><h1>{tab==='overview'?'Ümumi baxış':tab==='payment'?'Ödəniş əlavə et':tab==='reading'?'Sayğac göstəricisi':tab==='history'?'Əməliyyat tarixçəsi':tab==='analytics'?'Analitika':'Qəbz və sənədlər'}</h1></div><div className="top-actions"><button className="export-button" onClick={exportCsv}>↓ CSV ixrac</button><div className="top-date">{new Date().toLocaleDateString('az-AZ',{weekday:'long',day:'numeric',month:'long'})}</div></div></header>
       {notice && <div className="notice" role="status">{notice}<button onClick={()=>setNotice('')}>×</button></div>}
       {tab==='overview' && <>
         <section className="welcome"><div><p className="eyebrow light">QAZ İSTİFADƏSİNƏ NƏZARƏT</p><h2>Hər göstərici<br/>öz yerində.</h2><p>Ödənişlərini və sayğac tarixçəni dəqiq izlə.</p></div><div className="flame">♨</div></section>
@@ -159,6 +189,12 @@ function App() {
         <div className="full form-actions"><button className="primary" disabled={saving}>{saving?'Saxlanılır…':'Göstəricini yadda saxla'}</button></div>
       </form></section>}
       {tab==='history' && <section className="panel"><div className="panel-heading"><div><h3>Əməliyyat tarixçəsi</h3><p>Ödənişlər və sayğac ölçümləri</p></div></div><h4>Ödənişlər</h4>{payments.length===0?<div className="empty">Ödəniş yoxdur.</div>:<div className="table-wrap"><table><thead><tr><th>Tarix</th><th>Məbləğ</th><th>Yüklənən qaz</th><th>Qəbz</th></tr></thead><tbody>{sortedByDate.map(p=><tr key={p.id}><td>{dateLabel(p.paid_at)}</td><td className="amount">{money(p.amount_azn)}</td><td>{p.credited_m3==null?'—':number(p.credited_m3)+' m³'}</td><td>{p.receipt_object_path?<button className="text-action" onClick={()=>openReceipt(p.receipt_object_path)}>Aç ↗</button>:'—'}</td></tr>)}</tbody></table></div>}<h4 className="history-subtitle">Sayğac ölçümləri</h4>{readings.length===0?<div className="empty">Ölçüm yoxdur.</div>:<div className="table-wrap"><table><thead><tr><th>Tarix</th><th>Mexaniki göstərici</th><th>LCD kodu</th><th>LCD dəyəri</th></tr></thead><tbody>{readings.map(r=><tr key={r.id}><td>{dateLabel(r.observed_at)}</td><td>{r.mechanical_total_m3==null?'—':number(r.mechanical_total_m3)+' m³'}</td><td>{r.lcd_code||'—'}</td><td>{r.lcd_value==null?'—':number(r.lcd_value)}</td></tr>)}</tbody></table></div>}</section>}
+      {tab==='analytics' && <>
+        <section className="stats-grid analytics-stats"><article className="stat-card"><span className="stat-icon">₼</span><p>Ümumi ödəniş</p><strong>{money(totalPaid)}</strong><small>{payments.length} ödəniş</small></article><article className="stat-card"><span className="stat-icon">↗</span><p>Ümumi yüklənən qaz</p><strong>{number(payments.reduce((a,p)=>a+Number(p.credited_m3||0),0))} m³</strong><small>Qəbzlər üzrə cəm</small></article><article className="stat-card"><span className="stat-icon">▤</span><p>Qəbzi olan ödənişlər</p><strong>{payments.filter(p=>p.receipt_object_path).length}/{payments.length}</strong><small>Faylı əlavə edilmiş qeydlər</small></article><article className="stat-card"><span className="stat-icon">⌁</span><p>Sayğac ölçümləri</p><strong>{readings.length}</strong><small>Qeyd edilmiş ölçüm</small></article></section>
+        <section className="panel"><div className="panel-heading"><div><h3>Son 6 ay üzrə ödənişlər</h3><p>Aylıq məbləğlərin müqayisəsi</p></div></div><div className="chart-bars">{monthlyStats.map(m=><div className="chart-column" key={m.key}><strong>{money(m.amount)}</strong><div className="chart-track"><div className="chart-bar" style={{height:Math.max(4,(m.amount/Math.max(1,...monthlyStats.map(x=>x.amount)))*100)+'%'}} /></div><span>{m.label}</span></div>)}</div></section>
+        <section className="panel"><div className="panel-heading"><div><h3>Tarif cədvəli</h3><p>Supabase-də qeyd edilmiş tarif pillələri</p></div></div>{tariffs.length===0?<div className="empty">Hələ tarif məlumatı daxil edilməyib. Rəsmi tarifləri təsdiqləmədən avtomatik xərc hesablaması aparılmır.</div>:<div className="table-wrap"><table><thead><tr><th>Başlanğıc tarix</th><th>Həcm aralığı (m³)</th><th>₼ / m³</th><th>Aylıq sabit haqq</th></tr></thead><tbody>{tariffs.map(t=><tr key={t.id}><td>{dateLabel(t.effective_from)}</td><td>{number(t.annual_volume_from_m3)} – {t.annual_volume_to_m3==null?'∞':number(t.annual_volume_to_m3)}</td><td>{money(t.price_per_m3_azn)}</td><td>{money(t.fixed_monthly_fee_azn)}</td></tr>)}</tbody></table></div>}</section>
+      </>}
+      {tab==='documents' && <section className="panel"><div className="panel-heading"><div><h3>Qəbz arxivi</h3><p>Hər ödənişə aid qəbzi təhlükəsiz şəkildə saxla</p></div><span className="doc-count">{payments.filter(p=>p.receipt_object_path).length} / {payments.length} qəbz</span></div>{payments.length===0?<div className="empty">Hələ ödəniş qeydi yoxdur.</div>:<div className="document-list">{sortedByDate.map(p=><article className="document-row" key={p.id}><div className="pdf-icon">▤</div><div className="document-meta"><b>{dateLabel(p.paid_at)} · {money(p.amount_azn)}</b><small>{p.credited_m3==null?'Qaz həcmi qeyd edilməyib':number(p.credited_m3)+' m³'} · {p.provider||'Provayder qeyd edilməyib'}</small><small className="document-ref">{p.transaction_reference||'Əməliyyat nömrəsi yoxdur'}</small></div><div className="document-actions">{p.receipt_object_path?<><span className="attached">Əlavə olunub</span><button className="text-action" onClick={()=>openReceipt(p.receipt_object_path)}>Bax ↗</button></>:<label className="upload-inline">{docBusy===p.id?'Yüklənir…':'Qəbz əlavə et'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={!!docBusy} onChange={e=>{attachReceipt(p.id,e.target.files?.[0]);e.target.value=''}}/></label>}</div></article>)}</div>}</section>}
       <footer>Gas Tracker · Məlumatlar Supabase-də şəxsi hesabınla qorunur.</footer>
     </main>
   </div>
