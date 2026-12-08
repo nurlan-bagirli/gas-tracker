@@ -55,7 +55,7 @@ function App(){
   setPayments(p.data||[]);setReadings(r.data||[]);setTariffs(t.data||[])
  }
  useEffect(()=>{if(!db){setLoading(false);return}db.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false);if(data.session)load()});const {data:{subscription}}=db.auth.onAuthStateChange((_e,s)=>{setSession(s);if(s)load();else{setServices([]);setPayments([]);setReadings([])}});return()=>subscription.unsubscribe()},[])
- function chooseService(code){setActive(code);setTab('overview');setNotice('')}
+ function chooseService(code){setActive(code);const row=services.find(s=>s.service_code===code);setServiceForm({provider:row?.provider||'',account_number:row?.account_number||'',meter_number:row?.meter_number||''});setTab('overview');setNotice('')}
  function changePayment(k,v){setPayment(p=>({...p,[k]:v}))}
  function changeReading(k,v){setReading(p=>({...p,[k]:v}))}
  async function uploadFile(file,folder){if(!file)return null;if(file.size>15*1024*1024)throw new Error('Fayl 15 MB-dan kiçik olmalıdır.');const {data:{user}}=await db.auth.getUser();const path=user.id+'/'+folder+'/'+Date.now()+'-'+safeFile(file);const up=await db.storage.from('gas-tracker-private').upload(path,file,{upsert:false});if(up.error)throw up.error;return path}
