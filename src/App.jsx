@@ -25,8 +25,8 @@ function Auth({ onNotice }) {
     onNotice(result.error ? result.error.message : reset ? 'Şifrə yeniləmə linki e-poçtuna göndərildi.' : 'Giriş uğurludur.')
   }
   return <main className="auth-wrap"><div className="auth-card">
-    <div className="brand-mark">♨</div><p className="eyebrow">ŞƏXSİ İDARƏ PANELİ</p><h1>Gas Tracker</h1>
-    <p className="muted">Qaz ödənişlərini və sayğac göstəricilərini bir yerdə izlə.</p>
+    <div className="brand-mark">♨</div><p className="eyebrow">ŞƏXSİ İDARƏ PANELİ</p><h1>HUT</h1>
+    <p className="muted">Ev kommunal xidmətlərini — qaz, su və elektrik enerjisini — bir yerdə idarə et.</p>
     <form onSubmit={submit} className="stack">
       <label>E-poçt<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" /></label>
       {!reset && <label>Şifrə<input type="password" autoComplete="current-password" minLength="6" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="••••••••" /></label>}
@@ -150,7 +150,7 @@ function App() {
   if (!session) return <Auth onNotice={setNotice} />
 
   return <div className="app-shell">
-    <aside className="sidebar"><div className="brand"><span className="brand-mark small">♨</span><div><b>Gas Tracker</b><small>EV İDARƏETMƏSİ</small></div></div>
+    <aside className="sidebar"><div className="brand"><span className="brand-mark small">♨</span><div><b>HUT</b><small>HOME UTILITIES TRACKER</small></div></div>
       <nav><button className={tab==='overview'?'active':''} onClick={()=>setTab('overview')}>▦ <span>Ümumi baxış</span></button><button className={tab==='payment'?'active':''} onClick={()=>setTab('payment')}>＋ <span>Ödəniş əlavə et</span></button><button className={tab==='reading'?'active':''} onClick={()=>setTab('reading')}>⌁ <span>Sayğac göstəricisi</span></button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>◷ <span>Əməliyyat tarixçəsi</span></button><button className={tab==='analytics'?'active':''} onClick={()=>setTab('analytics')}>▥ <span>Analitika</span></button><button className={tab==='documents'?'active':''} onClick={()=>setTab('documents')}>▤ <span>Sənədlər</span></button></nav>
       <div className="sidebar-bottom"><div className="user-chip"><span className="avatar">{session.user.email?.[0]?.toUpperCase()}</span><span className="user-email">{session.user.email}</span></div><button className="logout" onClick={()=>supabase.auth.signOut()}>Çıxış et ↗</button></div>
     </aside>
@@ -195,7 +195,7 @@ function App() {
         <section className="panel"><div className="panel-heading"><div><h3>Tarif cədvəli</h3><p>Supabase-də qeyd edilmiş tarif pillələri</p></div></div>{tariffs.length===0?<div className="empty">Hələ tarif məlumatı daxil edilməyib. Rəsmi tarifləri təsdiqləmədən avtomatik xərc hesablaması aparılmır.</div>:<div className="table-wrap"><table><thead><tr><th>Başlanğıc tarix</th><th>Həcm aralığı (m³)</th><th>₼ / m³</th><th>Aylıq sabit haqq</th></tr></thead><tbody>{tariffs.map(t=><tr key={t.id}><td>{dateLabel(t.effective_from)}</td><td>{number(t.annual_volume_from_m3)} – {t.annual_volume_to_m3==null?'∞':number(t.annual_volume_to_m3)}</td><td>{money(t.price_per_m3_azn)}</td><td>{money(t.fixed_monthly_fee_azn)}</td></tr>)}</tbody></table></div>}</section>
       </>}
       {tab==='documents' && <section className="panel"><div className="panel-heading"><div><h3>Qəbz arxivi</h3><p>Hər ödənişə aid qəbzi təhlükəsiz şəkildə saxla</p></div><span className="doc-count">{payments.filter(p=>p.receipt_object_path).length} / {payments.length} qəbz</span></div>{payments.length===0?<div className="empty">Hələ ödəniş qeydi yoxdur.</div>:<div className="document-list">{sortedByDate.map(p=><article className="document-row" key={p.id}><div className="pdf-icon">▤</div><div className="document-meta"><b>{dateLabel(p.paid_at)} · {money(p.amount_azn)}</b><small>{p.credited_m3==null?'Qaz həcmi qeyd edilməyib':number(p.credited_m3)+' m³'} · {p.provider||'Provayder qeyd edilməyib'}</small><small className="document-ref">{p.transaction_reference||'Əməliyyat nömrəsi yoxdur'}</small></div><div className="document-actions">{p.receipt_object_path?<><span className="attached">Əlavə olunub</span><button className="text-action" onClick={()=>openReceipt(p.receipt_object_path)}>Bax ↗</button></>:<label className="upload-inline">{docBusy===p.id?'Yüklənir…':'Qəbz əlavə et'}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={!!docBusy} onChange={e=>{attachReceipt(p.id,e.target.files?.[0]);e.target.value=''}}/></label>}</div></article>)}</div>}</section>}
-      <footer>Gas Tracker · Məlumatlar Supabase-də şəxsi hesabınla qorunur.</footer>
+      <footer>HUT · Home Utilities Tracker · Məlumatlar Supabase-də şəxsi hesabınla qorunur.</footer>
     </main>
   </div>
 }
