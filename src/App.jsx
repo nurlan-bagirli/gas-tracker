@@ -94,7 +94,7 @@ function App(){
  const gasLcdBalance=gasBalanceReading?(gasBalanceReading.gas_negative_credit_m3!=null&&Number(gasBalanceReading.gas_negative_credit_m3)>0?-Math.abs(Number(gasBalanceReading.gas_negative_credit_m3)):Number(gasBalanceReading.gas_remaining_credit_m3)):null
  const gasEstimatedBalance=gasBalanceReading?gasLcdBalance+gasTopupsSince-gasUseSince:null
  const gasDailyHistory=(()=>{const byDay=new Map();for(const r of gasReadings){const day=String(r.observed_at||'').slice(0,10);if(day&&!byDay.has(day))byDay.set(day,r)}return [...byDay.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([day,r])=>({day,value:Number(r.reading_value)})).filter(x=>Number.isFinite(x.value))})()
- const gasIntervals=gasDailyHistory.slice(1).map((r,i)=>{const prev=gasDailyHistory[i];const days=(Date.parse(r.day+'T00:00:00Z')-Date.parse(prev.day+'T00:00:00Z'))/86400000;return {days,used:r.value-prev.value}}).filter(x=>x.days>0&&x.used>=0)
+ const gasIntervals=gasDailyHistory.slice(1).map((r,i)=>{const prev=gasDailyHistory[i];const days=(Date.parse(r.day+'T00:00:00Z')-Date.parse(prev.day+'T00:00:00Z'))/86400000;return {days,used:prev.value-r.value}}).filter(x=>x.days>0&&x.used>=0)
  const gasTotalDays=gasIntervals.reduce((n,x)=>n+x.days,0)
  const gasTotalUse=gasIntervals.reduce((n,x)=>n+x.used,0)
  const gasDailyAverage=gasTotalDays>0?gasTotalUse/gasTotalDays:null
