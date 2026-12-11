@@ -82,12 +82,15 @@ function App(){
   const service=services.find(s=>s.service_code===code)
   const servicePayments=payments.filter(p=>p.service_id===service?.id)
   const serviceReadings=readings.filter(r=>r.service_id===service?.id)
-  const months=Array.from({length:12},(_,i)=>({key:String(analyticsYear)+'-'+String(i+1).padStart(2,'0'),label:new Date(analyticsYear,i,1).toLocaleDateString('az-AZ',{month:'short'}),value:null}))
+  const months=Array.from({length:12},(_,i)=>({key:String(analyticsYear)+'-'+String(i+1).padStart(2,'0'),label:new Date(analyticsYear,i,1).toLocaleDateString('az-AZ',{month:'short'}),value:null,payment:null,paymentCount:0}))
   const indexed=new Map(months.map(m=>[m.key,m]))
   for(const p of servicePayments){
    const key=String(p.bill_period||p.paid_at||'').slice(0,7),m=indexed.get(key)
+   if(!m)continue
+   const amount=Number(p.amount_azn)
+   if(Number.isFinite(amount)){m.payment=(m.payment??0)+amount;m.paymentCount+=1}
    const raw=p.consumption??(code==='gas'?null:p.quantity)
-   if(m&&raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(Number(raw))){m.value=(m.value??0)+Number(raw)}
+   if(raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(Number(raw)))m.value=(m.value??0)+Number(raw)
   }
   const ordered=serviceReadings.slice().sort((x,y)=>new Date(x.observed_at)-new Date(y.observed_at))
   for(let i=1;i<ordered.length;i++){
@@ -174,34 +177,39 @@ function App(){
  </div>
 }
 function UtilityUsageCharts({series}){
- const palette={gas:'#d58a43',water:'#398bc4',electricity:'#d4a72c'}
+ const palette={gas:'#d58a43',water:'#398bc4',electricity:'#d4a72c',payment:'#23845b'}
  const [selected,setSelected]=useState({})
  return <div className="usage-chart-grid">{series.map(s=>{
-  const points=s.months.filter(m=>m.value!==null),max=Math.max(1,...points.map(p=>p.value))
-  const x=i=>54+i*(262/11),y=v=>112-(v/max)*82
-  const coords=s.months.map((m,i)=>m.value===null?null:x(i)+','+y(m.value)),segments=[];let segment=[]
-  coords.forEach(p=>{if(p===null){if(segment.length)segments.push(segment);segment=[]}else segment.push(p)})
-  if(segment.length)segments.push(segment)
-  const activeIndex=selected[s.code]??null
-  const active=activeIndex===null?null:s.months[activeIndex]
+  const dual=s.code==='electricity',primary=s.months.filter(m=>m.value!==null),secondary=dual?s.months.filter(m=>m.payment!==null):[]
+  const max=Math.max(1,...primary.map(p=>p.value)),payMax=Math.max(1,...secondary.map(p=>p.payment))
+  const x=i=>dual?54+i*(232/11):54+i*(262/11),right=dual?286:316
+  const y=v=>112-(v/max)*82,yp=v=>112-(v/payMax)*82
+  const activeIndex=selected[s.code]??null,active=activeIndex===null?null:s.months[activeIndex]
   const choose=e=>{
-   const rect=e.currentTarget.getBoundingClientRect()
-   const localX=(e.clientX-rect.left)/rect.width*340
-   const raw=Math.max(0,Math.min(11,Math.round((localX-54)/(262/11))))
-   const candidates=s.months.map((m,i)=>({m,i})).filter(o=>o.m.value!==null)
+   const rect=e.currentTarget.getBoundingClientRect(),localX=(e.clientX-rect.left)/rect.width*340
+   const raw=Math.max(0,Math.min(11,Math.round((localX-54)/(dual?232/11:262/11))))
+   const candidates=s.months.map((m,i)=>({m,i})).filter(o=>o.m.value!==null||(dual&&o.m.payment!==null))
    if(!candidates.length)return
    candidates.sort((a,b)=>Math.abs(a.i-raw)-Math.abs(b.i-raw))
    setSelected(prev=>({...prev,[s.code]:candidates[0].i}))
   }
+  const line=(key,scale,color)=>{const pts=s.months.map((m,i)=>m[key]===null?null:x(i)+','+scale(m[key]));const seg=[];let cur=[];pts.forEach(p=>{if(p===null){if(cur.length)seg.push(cur);cur=[]}else cur.push(p)});if(cur.length)seg.push(cur);return seg.map((v,i)=><polyline key={key+i} points={v.join(' ')} fill="none" stroke={color} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>)}
+  const hasPrimary=primary.length>0,hasSecondary=secondary.length>0
   return <article className={'usage-chart-card '+s.tone} key={s.code}>
-   <div className="usage-chart-title"><b>{s.name}</b><span>{s.unit}</span></div>
-   {points.length===0?<div className="usage-empty">Bu il üçün sərfiyyat məlumatı yoxdur.</div>:<><div className="usage-chart-readout">{active?<><b>{active.label}</b><strong>{qty(active.value,s.unit)}</strong></> : <span>Qrafikdə nöqtəyə toxun — ay və göstərici görünsün</span>}</div><svg viewBox="0 0 340 150" role="img" aria-label={s.name+' üzrə aylıq sərfiyyat'} onClick={choose} style={{touchAction:'pan-y',cursor:'crosshair'}}>
-    {[0,.5,1].map((f,i)=><g key={i}><line x1="54" y1={112-f*82} x2="316" y2={112-f*82} stroke="#e8ece8" strokeDasharray={i===0?'':'3 4'}/><text x="47" y={115-f*82} textAnchor="end" fontSize="9" fill="#89938c">{qty(max*f,s.unit)}</text></g>)}
-    {segments.map((seg,i)=><polyline key={i} points={seg.join(' ')} fill="none" stroke={palette[s.code]} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>)}
-    {s.months.map((m,i)=>m.value===null?null:<g key={m.key}><circle cx={x(i)} cy={y(m.value)} r={activeIndex===i?6:3.7} fill={palette[s.code]} stroke={activeIndex===i?'#fff':'none'} strokeWidth="2"/><title>{m.label}: {qty(m.value,s.unit)}</title></g>)}
-    {active&&<g pointerEvents="none"><line x1={x(activeIndex)} y1="22" x2={x(activeIndex)} y2="112" stroke="#68766e" strokeWidth="1.2" strokeDasharray="4 3"/><line x1="54" y1={y(active.value)} x2="316" y2={y(active.value)} stroke="#68766e" strokeWidth="1.2" strokeDasharray="4 3"/><circle cx={x(activeIndex)} cy={y(active.value)} r="7" fill={palette[s.code]} stroke="#fff" strokeWidth="2"/></g>}
-    {s.months.map((m,i)=><text key={m.key} x={x(i)} y="132" textAnchor="middle" fontSize="8.5" fill="#89938c">{m.label.replace('.','')}</text>)}
-   </svg></>}
+   <div className="usage-chart-title"><b>{dual?'Elektrik':s.name}</b><span>{dual?'kWh + ₼':s.unit}</span></div>
+   {(!hasPrimary&&!hasSecondary)?<div className="usage-empty">Bu il üçün məlumat yoxdur.</div>:<>
+    <div className="usage-chart-readout">{active?<><b>{active.label}</b><span>{active.value!==null?'Sərfiyyat: '+qty(active.value,'kWh'):'Sərfiyyat: məlumat yoxdur'}</span>{dual&&<strong>{active.payment!==null?'Ödəniş: '+qty(active.payment,'₼'):'Ödəniş: məlumat yoxdur'}</strong>}</>:<span>Qrafikdə nöqtəyə toxun — göstəricilər görünsün</span>}</div>
+    <svg viewBox="0 0 340 150" role="img" aria-label={s.name+' üzrə aylıq göstəricilər'} onClick={choose} style={{touchAction:'pan-y',cursor:'crosshair'}}>
+     {[0,.5,1].map((f,i)=><g key={i}><line x1="54" y1={112-f*82} x2={right} y2={112-f*82} stroke="#e8ece8" strokeDasharray={i===0?'':'3 4'}/><text x="47" y={115-f*82} textAnchor="end" fontSize="9" fill="#89938c">{qty(max*f,s.unit)}</text>{dual&&<text x="right" y="0" opacity="0"/>}{dual&&<text x="333" y={115-f*82} textAnchor="end" fontSize="9" fill="#23845b">{qty(payMax*f,'₼')}</text>}</g>)}
+     {hasPrimary&&line('value',y,palette[s.code])}
+     {dual&&hasSecondary&&line('payment',yp,palette.payment)}
+     {s.months.map((m,i)=>m.value===null?null:<circle key={'v'+i} cx={x(i)} cy={y(m.value)} r={activeIndex===i?5.5:3.5} fill={palette[s.code]}/>)}
+     {dual&&s.months.map((m,i)=>m.payment===null?null:<rect key={'p'+i} x={x(i)-3.3} y={yp(m.payment)-3.3} width="6.6" height="6.6" rx="1.2" fill={palette.payment}/>)}
+     {active&&<g pointerEvents="none"><line x1={x(activeIndex)} y1="22" x2={x(activeIndex)} y2="112" stroke="#68766e" strokeWidth="1.2" strokeDasharray="4 3"/>{active.value!==null&&<line x1="54" y1={y(active.value)} x2={right} y2={y(active.value)} stroke={palette[s.code]} strokeWidth="1.1" strokeDasharray="4 3"/>}{dual&&active.payment!==null&&<line x1="54" y1={yp(active.payment)} x2={right} y2={yp(active.payment)} stroke={palette.payment} strokeWidth="1.1" strokeDasharray="4 3"/>}</g>}
+     {s.months.map((m,i)=><text key={m.key} x={x(i)} y="132" textAnchor="middle" fontSize="8.5" fill="#89938c">{m.label.replace('.','')}</text>)}
+    </svg>
+    {dual&&<div className="chart-legend"><span><i style={{background:palette.electricity}}/>Sərfiyyat (kWh)</span><span><i style={{background:palette.payment}}/>Ödəniş (₼)</span></div>}
+   </>}
   </article>
  })}</div>
 }
