@@ -92,11 +92,17 @@ function App(){
    const raw=p.consumption??(code==='gas'?null:p.quantity)
    if(raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(Number(raw)))m.value=(m.value??0)+Number(raw)
   }
-  const ordered=serviceReadings.slice().sort((x,y)=>new Date(x.observed_at)-new Date(y.observed_at))
+  let ordered=serviceReadings.slice().sort((x,y)=>new Date(x.observed_at)-new Date(y.observed_at))
+  if(code==='gas'){
+   ordered=ordered.filter(r=>r.gas_remaining_credit_m3!==null&&r.gas_remaining_credit_m3!==undefined)
+   ordered=ordered.filter((r,i,arr)=>i===0||String(r.observed_at).slice(0,10)!==String(arr[i-1].observed_at).slice(0,10)||Number(r.gas_remaining_credit_m3)!==Number(arr[i-1].gas_remaining_credit_m3))
+  }
   for(let i=1;i<ordered.length;i++){
    const prev=ordered[i-1],cur=ordered[i],key=String(cur.observed_at||'').slice(0,7),m=indexed.get(key)
    if(!m||m.value!==null||String(prev.observed_at||'').slice(0,7)!==key)continue
-   const delta=Number(cur.reading_value)-Number(prev.reading_value)
+   const before=code==='gas'?Number(prev.gas_remaining_credit_m3):Number(prev.reading_value)
+   const after=code==='gas'?Number(cur.gas_remaining_credit_m3):Number(cur.reading_value)
+   const delta=code==='gas'?before-after:after-before
    if(Number.isFinite(delta)&&delta>=0)m.value=delta
   }
   return {code,name:def.name,unit:def.unit,tone:def.tone,months}
@@ -198,7 +204,7 @@ function UtilityUsageCharts({series}){
   return <article className={'usage-chart-card '+s.tone} key={s.code}>
    <div className="usage-chart-title"><b>{dual?'Elektrik':s.name}</b><span>{dual?'kWh + ₼':s.unit}</span></div>
    {(!hasPrimary&&!hasSecondary)?<div className="usage-empty">Bu il üçün məlumat yoxdur.</div>:<>
-    <div className="usage-chart-readout">{active?<><b>{active.label}</b><span>{active.value!==null?'Sərfiyyat: '+qty(active.value,'kWh'):'Sərfiyyat: məlumat yoxdur'}</span>{dual&&<strong>{active.payment!==null?'Ödəniş: '+qty(active.payment,'₼'):'Ödəniş: məlumat yoxdur'}</strong>}</>:<span>Qrafikdə nöqtəyə toxun — göstəricilər görünsün</span>}</div>
+    <div className="usage-chart-readout">{active?<><b>{active.label}</b>{active.value!==null&&<span>Sərfiyyat: {qty(active.value,s.unit)}</span>}{dual&&<strong>Ödəniş: {active.payment!==null?qty(active.payment,'₼'):'məlumat yoxdur'}</strong>}</>:<span>Qrafikdə nöqtəyə toxun — ayın göstəricilərini gör</span>}</div>
     <svg viewBox="0 0 340 150" role="img" aria-label={s.name+' üzrə aylıq göstəricilər'} onClick={choose} style={{touchAction:'pan-y',cursor:'crosshair'}}>
      {[0,.5,1].map((f,i)=><g key={i}><line x1="54" y1={112-f*82} x2={right} y2={112-f*82} stroke="#e8ece8" strokeDasharray={i===0?'':'3 4'}/><text x="47" y={115-f*82} textAnchor="end" fontSize="9" fill="#89938c">{qty(max*f,s.unit)}</text>{dual&&<text x="333" y={115-f*82} textAnchor="end" fontSize="9" fill="#23845b">{qty(payMax*f,'₼')}</text>}</g>)}
      {hasPrimary&&line('value',y,palette[s.code])}
