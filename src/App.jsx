@@ -78,6 +78,26 @@ function App(){
  async function saveServiceSettings(e){e.preventDefault();if(!current)return;setBusy(true);const {error}=await db.from('utility_services').update(serviceForm).eq('id',current.id);setBusy(false);if(error)setNotice(error.message);else{setNotice('Xidmət məlumatları yeniləndi.');load()}}
  async function exportCsv(){const rows=[['Xidmət','Tarix','Məbləğ AZN','Həcm','Vahid','Provayder','Qeyd'],...selectedPayments.map(p=>[services.find(s=>s.id===p.service_id)?.display_name||'',p.paid_at,p.amount_azn,p.quantity??'',p.quantity_unit??'',p.provider??'',p.notes??''])];const csv='\\uFEFF'+rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\\r\\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='hut-odenisler.csv';a.click();URL.revokeObjectURL(a.href)}
  const analyticsYear=new Date().getFullYear()
+ const utilityUsage=useMemo(()=>Object.entries(DEFINITIONS).map(([code,def])=>{
+  const service=services.find(s=>s.service_code===code)
+  const servicePayments=payments.filter(p=>p.service_id===service?.id)
+  const serviceReadings=readings.filter(r=>r.service_id===service?.id)
+  const months=Array.from({length:12},(_,i)=>({key:String(analyticsYear)+'-'+String(i+1).padStart(2,'0'),label:new Date(analyticsYear,i,1).toLocaleDateString('az-AZ',{month:'short'}),value:null}))
+  const indexed=new Map(months.map(m=>[m.key,m]))
+  for(const p of servicePayments){
+   const key=String(p.bill_period||p.paid_at||'').slice(0,7),m=indexed.get(key)
+   const raw=p.consumption??(code==='gas'?null:p.quantity)
+   if(m&&raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(Number(raw))){m.value=(m.value??0)+Number(raw)}
+  }
+  const ordered=serviceReadings.slice().sort((x,y)=>new Date(x.observed_at)-new Date(y.observed_at))
+  for(let i=1;i<ordered.length;i++){
+   const prev=ordered[i-1],cur=ordered[i],key=String(cur.observed_at||'').slice(0,7),m=indexed.get(key)
+   if(!m||m.value!==null||String(prev.observed_at||'').slice(0,7)!==key)continue
+   const delta=Number(cur.reading_value)-Number(prev.reading_value)
+   if(Number.isFinite(delta)&&delta>=0)m.value=delta
+  }
+  return {code,name:def.name,unit:def.unit,tone:def.tone,months}
+ }),[services,payments,readings,analyticsYear])
  const yearPayments=useMemo(()=>selectedPayments.filter(p=>String(p.paid_at||'').slice(0,4)===String(analyticsYear)),[selectedPayments,analyticsYear])
  const yearReadings=useMemo(()=>selectedReadings.filter(r=>String(r.observed_at||'').slice(0,4)===String(analyticsYear)),[selectedReadings,analyticsYear])
  const monthRows=useMemo(()=>Array.from({length:12},(_,i)=>{const d=new Date(analyticsYear,i,1),key=String(analyticsYear)+'-'+String(i+1).padStart(2,'0');const arr=yearPayments.filter(p=>String(p.paid_at).slice(0,7)===key);return {key,label:d.toLocaleDateString('az-AZ',{month:'short'}),amount:arr.reduce((a,p)=>a+Number(p.amount_azn||0),0)}}),[yearPayments,analyticsYear])
@@ -134,6 +154,7 @@ function App(){
    {active==='all'&&<><section className="hero"><div><p className="eyebrow light">EVİN KOMMUNAL XƏRCLƏRİ</p><h2>Hər xidmət. Bir panel.</h2><p>Ödənişləri, sayğac göstəricilərini və qəbzləri bir yerdən idarə et.</p></div><div className="hero-mark">⌂</div></section>
     <section className="summary-grid"><article className="summary"><small>Bu ay ümumi ödəniş</small><strong>{money(thisMonth)}</strong><span>Bu ay qeydə alınan bütün xidmətlər</span></article><article className="summary"><small>Ümumi ödəniş tarixçəsi</small><strong>{money(totalAll)}</strong><span>{payments.length} əməliyyat</span></article><article className="summary"><small>Aktiv xidmətlər</small><strong>{services.filter(s=>s.is_active).length} / 3</strong><span>Qaz · Su · Elektrik</span></article></section>
     <div className="section-head"><div><h2>Kommunal xidmətlər</h2><p>Xidmət seçərək ayrıca uçot panelinə keç.</p></div></div>
+    <section className="panel usage-panel"><div className="panel-head"><div><h3>{analyticsYear} üzrə aylıq sərfiyyat</h3><p>Qaz, su və elektrik · hər xidmət öz ölçü şkalasında</p></div></div><UtilityUsageCharts series={utilityUsage}/><p className="chart-note">Qrafik yalnız daxil edilmiş sərfiyyat miqdarını və ya eyni ay daxilindəki ardıcıl sayğac ölçümlərinin fərqini göstərir. Məlumat olmayan ay sıfır sayılmır. Bank ödəniş məbləğindən sərfiyyat təxmin edilmir.</p></section>
     <section className="service-grid">{Object.entries(DEFINITIONS).map(([code,d])=>{const s=services.find(x=>x.service_code===code);const ps=payments.filter(p=>p.service_id===s?.id);const rs=readings.filter(r=>r.service_id===s?.id);const month=ps.filter(p=>String(p.paid_at).slice(0,7)===monthStart).reduce((a,p)=>a+Number(p.amount_azn),0);return <button key={code} className={'service-card '+d.tone} onClick={()=>chooseService(code)}><div className="service-card-top"><span className={'service-icon '+d.tone}>{d.icon}</span><span className="open-arrow">↗</span></div><h3>{d.name}</h3><p>{d.hint}</p><div className="service-metrics"><div><small>Bu ay</small><b>{money(month)}</b></div><div><small>Ödəniş sayı</small><b>{ps.length}</b></div><div><small>Ölçüm sayı</small><b>{rs.length}</b></div></div><span className="card-link">Modulu aç →</span></button>})}</section>
     <section className="panel"><div className="panel-head"><div><h3>Son əməliyyatlar</h3><p>Bütün xidmətlər üzrə son ödənişlər</p></div></div><PaymentsTable items={payments.slice(0,8)} services={services} openFile={openFile}/></section>
    </>}
@@ -151,6 +172,26 @@ function App(){
    <footer>HUT · Şəxsi kommunal uçot · Məlumatlar şəxsi Supabase hesabında saxlanılır.</footer>
   </main>
  </div>
+}
+function UtilityUsageCharts({series}){
+ const palette={gas:'#d58a43',water:'#398bc4',electricity:'#d4a72c'}
+ return <div className="usage-chart-grid">{series.map(s=>{
+  const points=s.months.filter(m=>m.value!==null),max=Math.max(1,...points.map(p=>p.value))
+  const x=i=>24+i*(292/11),y=v=>112-(v/max)*82
+  const coords=s.months.map((m,i)=>m.value===null?null:x(i)+','+y(m.value)),segments=[];let segment=[]
+  coords.forEach(p=>{if(p===null){if(segment.length)segments.push(segment);segment=[]}else segment.push(p)})
+  if(segment.length)segments.push(segment)
+  return <article className={'usage-chart-card '+s.tone} key={s.code}>
+   <div className="usage-chart-title"><b>{s.name}</b><span>{s.unit}</span></div>
+   {points.length===0?<div className="usage-empty">Bu il üçün sərfiyyat məlumatı yoxdur.</div>:<svg viewBox="0 0 340 150" role="img" aria-label={s.name+' üzrə aylıq sərfiyyat'}>
+    <line x1="24" y1="112" x2="316" y2="112" stroke="#e8ece8"/><line x1="24" y1="71" x2="316" y2="71" stroke="#edf0ed" strokeDasharray="3 4"/><line x1="24" y1="30" x2="316" y2="30" stroke="#edf0ed" strokeDasharray="3 4"/>
+    <text x="24" y="18" fontSize="9" fill="#8b958e">{qty(max,s.unit)}</text>
+    {segments.map((seg,i)=><polyline key={i} points={seg.join(' ')} fill="none" stroke={palette[s.code]} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>)}
+    {s.months.map((m,i)=>m.value===null?null:<g key={m.key}><circle cx={x(i)} cy={y(m.value)} r="3.7" fill={palette[s.code]}/><title>{m.label}: {qty(m.value,s.unit)}</title></g>)}
+    {s.months.map((m,i)=><text key={m.key} x={x(i)} y="132" textAnchor="middle" fontSize="8.5" fill="#89938c">{m.label.replace('.','')}</text>)}
+   </svg>}
+  </article>
+ })}</div>
 }
 function GasBalanceChart({history,projection}){const actual=history.slice(-6).map(x=>({label:x.day.slice(5),value:x.value}));const future=projection.filter((x,i)=>i%5===0||i===projection.length-1).map(x=>({label:x.day.toLocaleDateString('az-AZ',{day:'numeric',month:'short'}),value:x.balance}));const values=[...actual,...future].map(x=>x.value).filter(Number.isFinite);if(!values.length)return null;const min=Math.min(0,...values),max=Math.max(...values,1),span=max-min||1;const x=i=>18+i*(304/Math.max(1,actual.length+future.length-1));const y=v=>142-((v-min)/span)*112;const actualPts=actual.map((p,i)=>x(i)+','+y(p.value)).join(' ');const start=actual.length?actual.length-1:0;const futurePts=(actual.length?[actual[actual.length-1],...future]:future).map((p,i)=>x(start+i)+','+y(p.value)).join(' ');return <div className="gas-chart-wrap"><svg viewBox="0 0 340 180" role="img" aria-label="Qaz qalığının real və proqnoz qrafiki"><line x1="18" y1="142" x2="322" y2="142" stroke="#e8e5df"/><line x1="18" y1="86" x2="322" y2="86" stroke="#eeeae4" strokeDasharray="3 4"/><line x1="18" y1="30" x2="322" y2="30" stroke="#eeeae4" strokeDasharray="3 4"/>{actual.length>1&&<polyline points={actualPts} fill="none" stroke="#23845b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>}{actual.map((p,i)=><circle key={'a'+i} cx={x(i)} cy={y(p.value)} r="4" fill="#23845b"/>)}{future.length>0&&<polyline points={futurePts} fill="none" stroke="#d69a42" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round"/>}<text x="18" y="164" fontSize="9" fill="#87918a">{actual[0]?.label||''}</text><text x="322" y="164" textAnchor="end" fontSize="9" fill="#87918a">{future[future.length-1]?.label||actual[actual.length-1]?.label||''}</text><text x="18" y="18" fontSize="9" fill="#87918a">{Math.round(max)} m³</text></svg><div className="chart-legend"><span><i className="legend-real"/>Real ölçüm</span><span><i className="legend-forecast"/>Proqnoz</span></div></div>}
 function PaymentsTable({items,services,openFile}){return !items.length?<div className="empty">Hələ ödəniş qeydi yoxdur.</div>:<div className="table-wrap"><table><thead><tr><th>Xidmət</th><th>Tarix</th><th>Məbləğ</th><th>Həcm</th><th>Provayder</th><th>Qəbz</th></tr></thead><tbody>{items.map(p=><tr key={p.id}><td><b>{services.find(s=>s.id===p.service_id)?.display_name||'—'}</b></td><td>{dateText(p.paid_at)}</td><td className="amount">{money(p.amount_azn)}</td><td>{qty(p.quantity,p.quantity_unit)}</td><td>{p.provider||'—'}</td><td>{p.receipt_object_path?<button className="text-link" onClick={()=>openFile(p.receipt_object_path)}>Aç ↗</button>:'—'}</td></tr>)}</tbody></table></div>}
