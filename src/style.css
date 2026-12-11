@@ -16,3 +16,6 @@
 .chart-legend{display:flex;flex-wrap:wrap;gap:14px;margin:6px 0 0;font-size:10px;color:#66736a}
 .chart-legend span{display:inline-flex;align-items:center;gap:6px}
 .chart-legend i{display:inline-block;width:8px;height:8px;border-radius:50%}
+
+.report-actions{display:flex;gap:7px;flex-wrap:wrap}.alert-row{display:grid;gap:4px;padding:12px 13px;border-radius:10px;background:#fff8eb;border:1px solid #f0e3c9;margin-top:8px}.alert-row b{font-size:11px;color:#76551f}.alert-row span{font-size:10px;color:#887b65;line-height:1.5}.form-grid select{width:100%;border:1px solid #dfe6de;background:#fbfcfa;border-radius:9px;padding:11px 12px;color:#1b2a21;font:inherit;font-size:12px}.form-grid select:focus{outline:none;border-color:#75a17a;box-shadow:0 0 0 3px #e8f2e4}.doc-row input[type=checkbox]{width:18px;height:18px;accent-color:#315d43;flex:none}
+@media print{body{background:#fff}.sidebar,.top-right,.tabs,.primary,.secondary,.text-link,.form-actions{display:none!important}.main{margin:0!important;padding:12px!important;max-width:none!important}.panel,.summary{break-inside:avoid;box-shadow:none!important}footer{display:block}}
