@@ -119,7 +119,7 @@ function App(){
  const dueTasks=maintenance.filter(t=>!t.completed_at&&t.due_date&&t.due_date<=today())
  const yearPayments=useMemo(()=>selectedPayments.filter(p=>String(p.paid_at||'').slice(0,4)===String(analyticsYear)),[selectedPayments,analyticsYear])
  const yearReadings=useMemo(()=>selectedReadings.filter(r=>String(r.observed_at||'').slice(0,4)===String(analyticsYear)),[selectedReadings,analyticsYear])
- const monthRows=useMemo(()=>Array.from({length:12},(_,i)=>{const d=new Date(analyticsYear,i,1),key=String(analyticsYear)+'-'+String(i+1).padStart(2,'0');const arr=payments.filter(p=>String(p.paid_at).slice(0,7)===key);const extra=expenses.filter(p=>String(p.expense_date).slice(0,7)===key);return {key,label:d.toLocaleDateString('az-AZ',{month:'short'}),amount:[...arr,...extra].reduce((a,p)=>a+Number(p.amount_azn||0),0)}}),[payments,expenses,analyticsYear])
+ const monthRows=useMemo(()=>Array.from({length:12},(_,i)=>{const d=new Date(analyticsYear,i,1),key=String(analyticsYear)+'-'+String(i+1).padStart(2,'0');const arr=yearPayments.filter(p=>String(p.paid_at).slice(0,7)===key);return {key,label:d.toLocaleDateString('az-AZ',{month:'short'}),amount:arr.reduce((a,p)=>a+Number(p.amount_azn||0),0)}}),[yearPayments,analyticsYear])
  const lastReading=selectedReadings[0],prevReading=selectedReadings[1]
  const consumption=lastReading&&prevReading?Number(lastReading.reading_value)-Number(prevReading.reading_value):null
  const gasService=services.find(s=>s.service_code==='gas')
