@@ -200,7 +200,7 @@ function UtilityUsageCharts({series}){
    {(!hasPrimary&&!hasSecondary)?<div className="usage-empty">Bu il üçün məlumat yoxdur.</div>:<>
     <div className="usage-chart-readout">{active?<><b>{active.label}</b><span>{active.value!==null?'Sərfiyyat: '+qty(active.value,'kWh'):'Sərfiyyat: məlumat yoxdur'}</span>{dual&&<strong>{active.payment!==null?'Ödəniş: '+qty(active.payment,'₼'):'Ödəniş: məlumat yoxdur'}</strong>}</>:<span>Qrafikdə nöqtəyə toxun — göstəricilər görünsün</span>}</div>
     <svg viewBox="0 0 340 150" role="img" aria-label={s.name+' üzrə aylıq göstəricilər'} onClick={choose} style={{touchAction:'pan-y',cursor:'crosshair'}}>
-     {[0,.5,1].map((f,i)=><g key={i}><line x1="54" y1={112-f*82} x2={right} y2={112-f*82} stroke="#e8ece8" strokeDasharray={i===0?'':'3 4'}/><text x="47" y={115-f*82} textAnchor="end" fontSize="9" fill="#89938c">{qty(max*f,s.unit)}</text>{dual&&<text x="right" y="0" opacity="0"/>}{dual&&<text x="333" y={115-f*82} textAnchor="end" fontSize="9" fill="#23845b">{qty(payMax*f,'₼')}</text>}</g>)}
+     {[0,.5,1].map((f,i)=><g key={i}><line x1="54" y1={112-f*82} x2={right} y2={112-f*82} stroke="#e8ece8" strokeDasharray={i===0?'':'3 4'}/><text x="47" y={115-f*82} textAnchor="end" fontSize="9" fill="#89938c">{qty(max*f,s.unit)}</text>{dual&&<text x="333" y={115-f*82} textAnchor="end" fontSize="9" fill="#23845b">{qty(payMax*f,'₼')}</text>}</g>)}
      {hasPrimary&&line('value',y,palette[s.code])}
      {dual&&hasSecondary&&line('payment',yp,palette.payment)}
      {s.months.map((m,i)=>m.value===null?null:<circle key={'v'+i} cx={x(i)} cy={y(m.value)} r={activeIndex===i?5.5:3.5} fill={palette[s.code]}/>)}
